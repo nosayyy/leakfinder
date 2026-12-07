@@ -11,8 +11,6 @@ GLIBC_DIR="/opt/glibc/lib"
 FIREFOX_DIR="/opt/firefox"
 FIREFOX_URL="https://ftp.mozilla.org/pub/firefox/releases/latest/linux-x86_64/en-US/firefox-latest.tar.xz"
 VOID_REPO="https://repo-default.voidlinux.org/current"
-# Путь к сертификатам внутри временной директории
-CA_CERT_FILE="$VOIDROOT/etc/ssl/certs/ca-certificates.crt"
 
 # --- 1. Скачивание статического xbps и установка glibc-зависимостей ---
 cd /tmp
@@ -20,13 +18,13 @@ curl -fLO "$XBPS_URL"
 tar -xf "$(basename "$XBPS_URL")"
 XBPS_BIN="/tmp/usr/bin/xbps-install"
 
-# 1a. Первичная синхронизация с отключенной проверкой SSL (для обновления ca-certificates)
+# 1a. Первичная синхронизация с отключенной проверкой SSL
 echo ">>> Первичная синхронизация с отключенной проверкой SSL..."
-su -c "XBPS_ARCH=x86_64 SSL_NO_VERIFY_PEER=true $XBPS_BIN -y -r $VOIDROOT -S --repository=$VOID_REPO ca-certificates"
+su -c "XBPS_ARCH=x86_64 SSL_NO_VERIFY_PEER=1 $XBPS_BIN -y -r $VOIDROOT -S --repository=$VOID_REPO ca-certificates"
 
-# 1b. Установка остальных пакетов с использованием сертификатов ИЗ VOIDROOT
-echo ">>> Установка glibc и библиотек Firefox..."
-su -c "XBPS_ARCH=x86_64 SSL_CA_CERT_FILE=$CA_CERT_FILE $XBPS_BIN -y -r $VOIDROOT -S \
+# 1b. Установка остальных пакетов с ПОЛНЫМ отключением проверки SSL
+echo ">>> Установка glibc и библиотек Firefox (проверка SSL отключена)..."
+su -c "XBPS_ARCH=x86_64 SSL_NO_VERIFY_PEER=1 SSL_NO_VERIFY_HOSTNAME=1 $XBPS_BIN -y -r $VOIDROOT -S \
   --repository=$VOID_REPO \
   glibc gtk+3 glib pango cairo gdk-pixbuf atk nss dbus dbus-glib \
   libgcc libstdc++ mesa libdrm alsa-lib fontconfig freetype nspr \
