@@ -11,6 +11,8 @@ GLIBC_DIR="/opt/glibc/lib"
 FIREFOX_DIR="/opt/firefox"
 FIREFOX_URL="https://ftp.mozilla.org/pub/firefox/releases/latest/linux-x86_64/en-US/firefox-latest.tar.xz"
 VOID_REPO="https://repo-default.voidlinux.org/current"
+# Путь к сертификатам внутри временной директории
+CA_CERT_FILE="$VOIDROOT/etc/ssl/certs/ca-certificates.crt"
 
 # --- 1. Скачивание статического xbps и установка glibc-зависимостей ---
 cd /tmp
@@ -18,15 +20,13 @@ curl -fLO "$XBPS_URL"
 tar -xf "$(basename "$XBPS_URL")"
 XBPS_BIN="/tmp/usr/bin/xbps-install"
 
-# 1a. ВРЕМЕННОЕ РЕШЕНИЕ: Обход ошибки сертификата для начальной синхронизации.
-#     Отключаем проверку SSL только для этого вызова.
-echo ">>> Первичная синхронизация с отключенной проверкой SSL (для обновления ca-certificates)..."
-su -c "XBPS_ARCH=x86_64 SSL_NO_VERIFY_PEER=true $XBPS_BIN -r $VOIDROOT -S --repository=$VOID_REPO ca-certificates"
+# 1a. Первичная синхронизация с отключенной проверкой SSL (для обновления ca-certificates)
+echo ">>> Первичная синхронизация с отключенной проверкой SSL..."
+su -c "XBPS_ARCH=x86_64 SSL_NO_VERIFY_PEER=true $XBPS_BIN -y -r $VOIDROOT -S --repository=$VOID_REPO ca-certificates"
 
-# 1b. Теперь, когда ca-certificates обновлены, можно безопасно установить остальное.
-#     Проверка SSL снова включена.
+# 1b. Установка остальных пакетов с использованием сертификатов ИЗ VOIDROOT
 echo ">>> Установка glibc и библиотек Firefox..."
-su -c "XBPS_ARCH=x86_64 $XBPS_BIN -r $VOIDROOT -S \
+su -c "XBPS_ARCH=x86_64 SSL_CA_CERT_FILE=$CA_CERT_FILE $XBPS_BIN -y -r $VOIDROOT -S \
   --repository=$VOID_REPO \
   glibc gtk+3 glib pango cairo gdk-pixbuf atk nss dbus dbus-glib \
   libgcc libstdc++ mesa libdrm alsa-lib fontconfig freetype nspr \
@@ -35,15 +35,12 @@ su -c "XBPS_ARCH=x86_64 $XBPS_BIN -r $VOIDROOT -S \
 # --- 2. Копирование библиотек и динамического загрузчика ---
 su -c "mkdir -p $GLIBC_DIR $FIREFOX_DIR /lib64"
 
-# Копируем все .so из usr/lib и usr/lib64 (если есть).
 su -c "cp -a $VOIDROOT/usr/lib/*.so* $GLIBC_DIR/ 2>/dev/null || true"
 su -c "if [ -d $VOIDROOT/usr/lib64 ]; then cp -a $VOIDROOT/usr/lib64/*.so* $GLIBC_DIR/; fi"
 
-# NSS требует дополнительные модули (libnssckbi.so, libsoftokn3.so и т.д.).
 su -c "if [ -d $VOIDROOT/usr/lib/nss ]; then cp -a $VOIDROOT/usr/lib/nss $GLIBC_DIR/; fi"
 su -c "if [ -d $VOIDROOT/usr/lib64/nss ]; then cp -a $VOIDROOT/usr/lib64/nss $GLIBC_DIR/; fi"
 
-# Ищем ld-linux-x86-64.so.2 (может быть в /usr/lib или /usr/lib64).
 LD_SO=$(su -c "find $VOIDROOT -name 'ld-linux-x86-64.so.2' -type f -print -quit")
 if [ -z "$LD_SO" ]; then
     echo "ОШИБКА: ld-linux-x86-64.so.2 не найден в $VOIDROOT" >&2
@@ -51,7 +48,6 @@ if [ -z "$LD_SO" ]; then
 fi
 su -c "cp -a $LD_SO $GLIBC_DIR/"
 
-# Симлинк для дочерних процессов песочницы Firefox.
 su -c "ln -sf $GLIBC_DIR/ld-linux-x86-64.so.2 /lib64/ld-linux-x86-64.so.2"
 
 # --- 3. Скачивание и распаковка Firefox ---
