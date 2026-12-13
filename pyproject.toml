@@ -9,7 +9,7 @@ description = "Find secrets in source code"
 readme = "README"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "'nosay'", email = "ona6864@gmail.com" }]
+authors = [{ name = "'nosay'", email = "nosayyy77@gmail.com" }]
 keywords = ["secrets", "security", "scanner", "leak"]
 classifiers = [
     "Programming Language :: Python :: 3",
